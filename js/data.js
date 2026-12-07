@@ -2,6 +2,7 @@ import {
     SHEET_URL,
     TIER_NAMES
 } from './config.js';
+import { getSteamAppId } from './steam-app-id.js';
 
 
 export async function loadGames() {
@@ -19,14 +20,28 @@ export async function loadGames() {
     const csvText =
         await response.text();
 
-    return parseCSV(
-        csvText
-    );
+    return parseGameCatalog(csvText);
 }
 
+export function getGameId(game) {
+    return String(game?.ID ?? '').trim();
+}
+
+export function parseGameCatalog(text) {
+    const games = parseCSV(text, ['ID', 'Name', 'Steam Link']);
+    const seen = new Set();
+
+    return games.filter(game => {
+        const id = getGameId(game);
+        if (!id || !game.Name || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    });
+}
 
 export function parseCSV(
-    text
+    text,
+    requiredHeaders = []
 ) {
     /*
      * Удаляем BOM в начале CSV-файла.
@@ -153,6 +168,10 @@ export function parseCSV(
      * Обрабатываем последнюю строку CSV,
      * если файл не заканчивается переносом.
      */
+    if (insideQuotes) {
+        throw new Error('CSV: незакрытая кавычка');
+    }
+
     if (
         value.length > 0 ||
         row.length > 0
@@ -172,38 +191,23 @@ export function parseCSV(
         }
     }
 
-    if (
-        rows.length === 0
-    ) {
-        return [];
+    const headers = rows[0] ?? [];
+    for (const header of requiredHeaders) {
+        if (headers.filter(value => value === header).length !== 1) {
+            throw new Error(`CSV: ожидается одна колонка «${header}»`);
+        }
     }
-
-    /*
-     * Первая строка содержит заголовки.
-     */
-    const headers =
-        rows[0].map(
-            header =>
-                header.trim()
-        );
 
     /*
      * Создаём объект для каждой игры.
      */
     return rows
         .slice(1)
-        .map(columns => {
-            const game = {};
-
-            headers.forEach(
-                (header, index) => {
-                    game[header] =
-                        columns[index] || '';
-                }
-            );
-
-            return game;
-        });
+        .map(columns => Object.fromEntries(
+            headers.flatMap((header, index) =>
+                header ? [[header, columns[index] ?? '']] : []
+            )
+        ));
 }
 
 
@@ -248,23 +252,13 @@ export function compareGamesByOrder(
     secondGame
 ) {
     const firstOrder =
-        Number(
-            firstGame['Order']
-        ) || 999999;
+        readOrder(firstGame.Order);
 
     const secondOrder =
-        Number(
-            secondGame['Order']
-        ) || 999999;
+        readOrder(secondGame.Order);
 
-    const orderDifference =
-        firstOrder -
-        secondOrder;
-
-    if (
-        orderDifference !== 0
-    ) {
-        return orderDifference;
+    if (firstOrder !== secondOrder) {
+        return firstOrder < secondOrder ? -1 : 1;
     }
 
     /*
@@ -282,6 +276,11 @@ export function compareGamesByOrder(
     );
 }
 
+function readOrder(value) {
+    const text = String(value ?? '').trim();
+    const order = Number(text);
+    return text && Number.isFinite(order) ? order : Infinity;
+}
 
 /*
  * URL видео берётся только из основной таблицы игр.
@@ -396,21 +395,8 @@ export function getVideoLabel(
 export function getSteamImage(
     steamLink
 ) {
-    const match =
-        String(
-            steamLink || ''
-        ).match(
-            /(?:store\.steampowered\.com|steamcommunity\.com)\/app\/(\d+)/i
-        );
-
-    if (
-        !match
-    ) {
-        return '';
-    }
-
-    const appId =
-        match[1];
+    const appId = getSteamAppId(steamLink);
+    if (!appId) return '';
 
     return (
         'https://cdn.cloudflare.steamstatic.com/' +

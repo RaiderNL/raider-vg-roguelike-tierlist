@@ -27,17 +27,14 @@ import {
 } from './data.js';
 
 import {
-    getSearchValue,
-    getSelectedTag,
-    getSelectedVideo,
+    readFilters,
     gameMatchesFilters,
     updateUrlFromFilters
 } from './filters.js';
 
 import {
     isFavoritesFilterActive,
-    getActiveFavoriteIds,
-    getGameId
+    getActiveFavoriteIds
 } from './favorites.js';
 
 import {
@@ -76,14 +73,7 @@ const FAVORITES_ACTIVE_CLASS =
  */
 export function getCurrentFilterState() {
     return {
-        searchValue:
-            getSearchValue(),
-
-        selectedTag:
-            getSelectedTag(),
-
-        selectedVideo:
-            getSelectedVideo(),
+        ...readFilters(elements),
 
         favoritesFilterActive:
             isFavoritesFilterActive(),
@@ -105,39 +95,8 @@ export function getFilteredGames(
     filterState =
         getCurrentFilterState()
 ) {
-    const {
-        searchValue,
-        selectedTag,
-        selectedVideo,
-        favoritesFilterActive,
-        activeFavoriteIds
-    } = filterState;
-
     return appState.games
-        .filter(
-            game => {
-                const matchesRegularFilters =
-                    gameMatchesFilters(
-                        game,
-                        searchValue,
-                        selectedTag,
-                        selectedVideo
-                    );
-
-                const matchesFavorites =
-                    !favoritesFilterActive ||
-                    activeFavoriteIds.has(
-                        getGameId(
-                            game
-                        )
-                    );
-
-                return (
-                    matchesRegularFilters &&
-                    matchesFavorites
-                );
-            }
-        )
+        .filter(game => gameMatchesFilters(game, filterState))
         .sort(
             compareGamesByOrder
         );

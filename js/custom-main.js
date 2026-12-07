@@ -1,11 +1,11 @@
 import {
-    loadGames,
-    getGameTags,
-    getVideoUrl,
-    getVideoTitle,
-    getVideoNumber,
-    getVideoLabel
+    loadGames
 } from './data.js';
+import {
+    fillTagFilter, fillVideoFilter,
+    readFilters, setFiltersFromUrl, updateUrlFromFilters
+} from './filters.js';
+import { downloadCustomScreenshot } from './custom-screenshot.js';
 import {
     isFavoritesFilterActive,
     getActiveFavoriteIds,
@@ -15,9 +15,7 @@ import {
     setPriceMode
 } from './steam-price.js';
 
-import {
-    createGameCard
-} from './cards.js';
+import { renderCustomCards } from './custom-renderer.js';
 
 import {
     CUSTOM_TIER_NAMES,
@@ -26,7 +24,9 @@ import {
     getStartLayout,
     saveLocalLayout,
     createInitialLayout,
-    createShareUrl
+    createShareUrl,
+    moveGameToTier,
+    removeSharedLayoutFromUrl
 } from './custom-tierlist.js';
 
 import {
@@ -39,11 +39,13 @@ import {
 
 
 let games = [];
+let gameById = new Map();
 let currentLayout = null;
 let isSharedLayout = false;
 let currentMode = 'edit';
 
 const tierContainers = {};
+const filterControls = {};
 
 
 document.addEventListener(
@@ -56,153 +58,9 @@ window.addEventListener(
         renderCustomTierList();
     }
 );
-function setCustomFiltersFromUrl() {
-    const url =
-        new URL(
-            window.location.href
-        );
-
-const searchInput =
-    document.querySelector(
-        '#custom-search'
-    );
-
-
-
-    const tagFilter =
-        document.querySelector(
-            '#custom-tag-filter'
-        );
-
-    const videoFilter =
-        document.querySelector(
-            '#custom-video-filter'
-        );
-
-    if (
-        searchInput
-    ) {
-        searchInput.value =
-            url.searchParams.get(
-                'search'
-            ) || '';
-    }
-
-    if (
-        tagFilter
-    ) {
-        tagFilter.value =
-            url.searchParams.get(
-                'tag'
-            ) || '';
-    }
-
-    if (
-        videoFilter
-    ) {
-        videoFilter.value =
-            url.searchParams.get(
-                'video'
-            ) || '';
-    }
-}
-function updateCustomUrlFromFilters() {
-    const url =
-        new URL(
-            window.location.href
-        );
-
-    const searchValue =
-        getSearchValue();
-
-    const selectedTag =
-        getSelectedTag();
-
-    const selectedVideo =
-        getSelectedVideo();
-
-    updateUrlParameter(
-        url,
-        'search',
-        searchValue
-    );
-
-    updateUrlParameter(
-        url,
-        'tag',
-        selectedTag
-    );
-
-    updateUrlParameter(
-        url,
-        'video',
-        selectedVideo
-    );
-
-    window.history.replaceState(
-        {},
-        '',
-        url
-    );
-}
-
-
-function updateUrlParameter(
-    url,
-    parameter,
-    value
-) {
-    if (
-        value
-    ) {
-        url.searchParams.set(
-            parameter,
-            value
-        );
-
-        return;
-    }
-
-    url.searchParams.delete(
-        parameter
-    );
-}
-
 function resetCustomFilters() {
-    const searchInput =
-        document.querySelector(
-            '#custom-search'
-        );
-
-    const tagFilter =
-        document.querySelector(
-            '#custom-tag-filter'
-        );
-
-    const videoFilter =
-        document.querySelector(
-            '#custom-video-filter'
-        );
-
-    if (
-        searchInput
-    ) {
-        searchInput.value =
-            '';
-    }
-
-    if (
-        tagFilter
-    ) {
-        tagFilter.value =
-            '';
-    }
-
-    if (
-        videoFilter
-    ) {
-        videoFilter.value =
-            '';
+    for (const control of Object.values(filterControls)) {
+        if (control) control.value = '';
     }
 
     setFavoritesFilter(
@@ -219,6 +77,9 @@ function resetCustomFilters() {
  */
 
 async function init() {
+    filterControls.searchInput = document.querySelector('#custom-search');
+    filterControls.tagFilter = document.querySelector('#custom-tag-filter');
+    filterControls.videoFilter = document.querySelector('#custom-video-filter');
     cacheTierContainers();
     setupModeSwitcher();
     setupControls();
@@ -228,9 +89,10 @@ async function init() {
         games =
             await loadGames();
 
-        fillTagFilter();
-        fillVideoFilter();
-setCustomFiltersFromUrl();
+        gameById = new Map(games.map(game => [getGameId(game), game]));
+        fillTagFilter(games, filterControls.tagFilter);
+        fillVideoFilter(games, filterControls.videoFilter);
+        setFiltersFromUrl(filterControls);
 
 
         const startData =
@@ -251,6 +113,10 @@ setCustomFiltersFromUrl();
 
         updateInterface();
         renderCustomTierList();
+        setupCustomDragAndDrop({
+            getLayout: () => currentLayout,
+            onLayoutChange: applyLayoutChange
+        });
     } catch (
         error
     ) {
@@ -600,7 +466,7 @@ function setupControls() {
     )
     ?.addEventListener(
         'click',
-        downloadCustomScreenshot
+        () => downloadCustomScreenshot(showStatus)
     );
 
 
@@ -694,178 +560,6 @@ function setupRemovedGamesToggle() {
     );
 }
 
-
-/*
- * =========================================================
- * Фильтр жанров
- * =========================================================
- */
-
-function fillTagFilter() {
-    const tagFilter =
-        document.querySelector(
-            '#custom-tag-filter'
-        );
-
-    if (
-        !tagFilter
-    ) {
-        return;
-    }
-
-    const tags =
-        [
-            ...new Set(
-                games.flatMap(
-                    game =>
-                        getGameTags(
-                            game
-                        )
-                )
-            )
-        ]
-            .filter(
-                Boolean
-            )
-            .sort(
-                (
-                    firstTag,
-                    secondTag
-                ) =>
-                    firstTag.localeCompare(
-                        secondTag,
-                        'ru'
-                    )
-            );
-
-    tagFilter.replaceChildren(
-        createOption(
-            '',
-            'Все жанры'
-        )
-    );
-
-    tags.forEach(
-        tag => {
-            tagFilter.appendChild(
-                createOption(
-                    tag,
-                    tag
-                )
-            );
-        }
-    );
-}
-
-function fillVideoFilter() {
-    const videoFilter =
-        document.querySelector(
-            '#custom-video-filter'
-        );
-
-    if (
-        !videoFilter
-    ) {
-        return;
-    }
-
-    const videoMap =
-        new Map();
-
-    games.forEach(
-        game => {
-            const videoUrl =
-                getVideoUrl(
-                    game
-                );
-
-            if (
-                !videoUrl ||
-                videoMap.has(
-                    videoUrl
-                )
-            ) {
-                return;
-            }
-
-            videoMap.set(
-                videoUrl,
-                game
-            );
-        }
-    );
-
-    const videos =
-        [...videoMap.entries()]
-            .map(
-                ([
-                    videoUrl,
-                    game
-                ]) => ({
-                    videoUrl,
-                    game,
-                    videoNumber:
-                        getVideoNumber(
-                            game
-                        )
-                })
-            );
-
-    const numberedVideos =
-        videos
-            .map(
-                video =>
-                    video.videoNumber
-            )
-            .filter(
-                Number.isFinite
-            );
-
-    const latestVideoNumber =
-        numberedVideos.length > 0
-            ? Math.max(
-                ...numberedVideos
-            )
-            : null;
-
-    videos.sort(
-        (
-            firstVideo,
-            secondVideo
-        ) => (
-            (
-                secondVideo.videoNumber ??
-                -Infinity
-            ) -
-            (
-                firstVideo.videoNumber ??
-                -Infinity
-            )
-        )
-    );
-
-    videoFilter.replaceChildren(
-        createOption(
-            '',
-            'Все ролики'
-        )
-    );
-
-    videos.forEach(
-        video => {
-            videoFilter.appendChild(
-                createOption(
-                    video.videoUrl,
-                    getVideoLabel(
-                        video.game,
-                        latestVideoNumber
-                    )
-                )
-            );
-        }
-    );
-}
-
 /*
  * =========================================================
  * Рендер тир-листа
@@ -920,183 +614,48 @@ function renderCustomTierListNow(
         return;
     }
 
-    clearTierContainers();
-
-    const gameById =
-        new Map(
-            games.map(
-                game => [
-                    getGameId(
-                        game
-                    ),
-                    game
-                ]
-            )
-        );
-
-    const searchValue =
-        getSearchValue();
-
-    const selectedTag =
-        getSelectedTag();
-    const selectedVideo =
-    getSelectedVideo();
-
-const favoritesFilterActive =
-    isFavoritesFilterActive();
-
-const activeFavoriteIds =
-    getActiveFavoriteIds();
-
-
-    let visibleGamesCount =
-        0;
-
-    [
-        ...CUSTOM_TIER_NAMES,
-        REMOVED_TIER_NAME
-    ].forEach(
-        tier => {
-            const container =
-                tierContainers[tier];
-
-            if (
-                !container
-            ) {
-                return;
-            }
-
-            const gameIds =
-                currentLayout[tier] || [];
-
-            gameIds.forEach(
-                gameId => {
-                    const game =
-                        gameById.get(
-                            gameId
-                        );
-
-                    if (
-                        !game ||
-                        !gameMatchesFilters(
-                            game,
-                            searchValue,
-                            selectedTag,
-                            selectedVideo,
-                            favoritesFilterActive,
-                            activeFavoriteIds
-                        )
-                    ) {
-                        return;
-                    }
-
-
-                   const card =
-    createGameCard(
-        game,
-        {
-            videoFilterActive:
-                selectedVideo !== '',
-
-            showFavorite: true,
-
-            /*
-             * В редакторе попап открывается
-             * отдельной кнопкой «!».
-             */
-            showInfo:
-                currentMode === 'edit',
-
-            /*
-             * В просмотре попап открывается
-             * кликом по самой карточке.
-             */
-            openOnCardClick:
-                currentMode === 'view'
+    closeAllPreviews();
+    const filterState = {
+        ...readFilters(filterControls),
+        favoritesFilterActive: isFavoritesFilterActive(),
+        activeFavoriteIds: getActiveFavoriteIds()
+    };
+    const visibleGamesCount = renderCustomCards({
+        layout: currentLayout,
+        gameById,
+        tierContainers,
+        mode: currentMode,
+        filterState,
+        movedGameId: transitionInfo?.gameId,
+        prepareCardEnterAnimation,
+        onMove: (gameId, targetTier) => {
+            applyLayoutChange(moveGameToTier(currentLayout, gameId, targetTier), {
+                gameId, targetTier, restoreFocus: true
+            });
         }
-    );
+    });
 
-
-                    card.dataset.gameId =
-                        gameId;
-
-                    card.draggable =
-                        currentMode === 'edit';
-
-                    if (
-                        currentMode === 'view'
-                    ) {
-                        card.classList.add(
-                            'custom-card-view-only'
-                        );
-                    }
-
-                    /*
-                     * Добавляем класс только карточке,
-                     * которая была перемещена.
-                     */
-                    if (
-                        transitionInfo?.gameId &&
-                        String(
-                            transitionInfo.gameId
-                        ) === String(
-                            gameId
-                        )
-                    ) {
-                        prepareCardEnterAnimation(
-                            card
-                        );
-                    }
-
-                    container.appendChild(
-                        card
-                    );
-
-                    visibleGamesCount++;
-                }
-            );
-        }
-    );
-
-    updateEmptyMessage(
-        visibleGamesCount
-    );
-    
+    updateEmptyMessage(visibleGamesCount);
     updateRemovedCounters();
     updateCustomFavoritesFilterState();
-    updateCustomUrlFromFilters();
+    if (transitionInfo?.syncUrl !== false) updateUrlFromFilters(filterControls);
 
-
-    if (
-        currentMode === 'edit'
-    ) {
-        setupCustomDragAndDrop({
-            getLayout: () =>
-                currentLayout,
-
-            onLayoutChange: (
-                updatedLayout,
-                transitionInfo
-            ) => {
-                currentLayout =
-                    updatedLayout;
-
-                renderCustomTierList({
-                    animate: true,
-                    gameId:
-                        transitionInfo?.gameId || null,
-                    targetTier:
-                        transitionInfo?.targetTier || null
-                });
-
-                showStatus(
-                    'Порядок игр обновлён'
-                );
-            }
-        });
+    if (transitionInfo?.restoreFocus) {
+        const card = tierContainers[transitionInfo.targetTier]?.querySelector(
+            `[data-game-id="${CSS.escape(transitionInfo.gameId)}"]`
+        );
+        const control = card?.querySelector('.custom-move-card');
+        const fallback = document.querySelector('#custom-removed-games-toggle');
+        (control?.getClientRects().length ? control : fallback)?.focus();
     }
 }
 
+function applyLayoutChange(updatedLayout, transition) {
+    if (updatedLayout === currentLayout) return;
+    currentLayout = updatedLayout;
+    renderCustomTierList({ ...transition, animate: true });
+    showStatus('Порядок игр обновлён');
+}
 
 function prepareCardEnterAnimation(
     card
@@ -1120,18 +679,6 @@ function prepareCardEnterAnimation(
                 },
                 320
             );
-        }
-    );
-}
-
-
-function clearTierContainers() {
-    [
-        ...CUSTOM_TIER_NAMES,
-        REMOVED_TIER_NAME
-    ].forEach(
-        tier => {
-            tierContainers[tier]?.replaceChildren();
         }
     );
 }
@@ -1213,71 +760,6 @@ function setText(
 }
 
 
-/*
- * =========================================================
- * Фильтрация
- * =========================================================
- */
-
-function gameMatchesFilters(
-    game,
-    searchValue,
-    selectedTag,
-    selectedVideo,
-    favoritesFilterActive,
-    activeFavoriteIds
-) {
-    const name =
-        String(
-            game?.Name || ''
-        )
-            .trim()
-            .toLowerCase();
-
-    const matchesSearch =
-        name.includes(
-            searchValue
-        );
-
-    const matchesTag =
-        !selectedTag ||
-        getGameTags(
-            game
-        ).includes(
-            selectedTag
-        );
-
-    const matchesVideo =
-        !selectedVideo ||
-        getVideoUrl(
-            game
-        ) === selectedVideo;
-
-    const matchesFavorites =
-        !favoritesFilterActive ||
-        activeFavoriteIds.has(
-            String(
-                game?.ID || ''
-            ).trim()
-        );
-
-    return (
-        matchesSearch &&
-        matchesTag &&
-        matchesVideo &&
-        matchesFavorites
-    );
-}
-function getSelectedVideo() {
-    const select =
-        document.querySelector(
-            '#custom-video-filter'
-        );
-
-    return select
-        ? select.value
-        : '';
-}
 function updateCustomFavoritesFilterState() {
     const button =
         document.querySelector(
@@ -1334,32 +816,6 @@ function updateCustomFavoritesFilterState() {
 
 
 
-function getSearchValue() {
-    const input =
-        document.querySelector(
-            '#custom-search'
-        );
-
-    return input
-        ? input.value
-            .trim()
-            .toLowerCase()
-        : '';
-}
-
-
-function getSelectedTag() {
-    const select =
-        document.querySelector(
-            '#custom-tag-filter'
-        );
-
-    return select
-        ? select.value
-        : '';
-}
-
-
 function updateEmptyMessage(
     visibleGamesCount
 ) {
@@ -1387,7 +843,7 @@ function saveCurrentLayout() {
     if (
         !currentLayout
     ) {
-        return;
+        return false;
     }
 
     const saved =
@@ -1402,27 +858,24 @@ function saveCurrentLayout() {
             'Не удалось сохранить тир-лист'
         );
 
-        return;
+        return false;
     }
 
     isSharedLayout =
         false;
 
-    removeLayoutFromCurrentUrl();
+    removeSharedLayoutFromUrl();
     updateInterface();
 
     showStatus(
         'Ваш тир-лист сохранён'
     );
+    return true;
 }
 
 
 function saveSharedLayout() {
-    saveCurrentLayout();
-
-    if (
-        !isSharedLayout
-    ) {
+    if (saveCurrentLayout()) {
         setCustomMode(
             'edit'
         );
@@ -1496,24 +949,6 @@ function resetCurrentLayout() {
 
     showStatus(
         'Изменения сброшены'
-    );
-}
-
-
-function removeLayoutFromCurrentUrl() {
-    const url =
-        new URL(
-            window.location.href
-        );
-
-    url.searchParams.delete(
-        'layout'
-    );
-
-    window.history.replaceState(
-        {},
-        '',
-        url
     );
 }
 
@@ -1608,578 +1043,6 @@ async function copyText(
         );
     }
 }
-
-
-/*
- * =========================================================
- * Вспомогательные функции
- * =========================================================
- */
-
-function createOption(
-    value,
-    text
-) {
-    const option =
-        document.createElement(
-            'option'
-        );
-
-    option.value =
-        value;
-
-    option.textContent =
-        text;
-
-    return option;
-}
-
-async function downloadCustomScreenshot() {
-    const tierList =
-        document.querySelector(
-            '.custom-tier-list'
-        );
-
-    if (
-        !tierList
-    ) {
-        return;
-    }
-
-    if (
-        typeof window.html2canvas !==
-        'function'
-    ) {
-        showStatus(
-            'Модуль скриншота ещё не загрузился'
-        );
-
-        return;
-    }
-
-    const button =
-        document.querySelector(
-            '#download-custom-screenshot'
-        );
-
-    if (
-        button
-    ) {
-        button.disabled =
-            true;
-
-        button.textContent =
-            'Создание скриншота…';
-    }
-
-    closeAllPreviews();
-
-    /*
-     * У lazy-картинок из нижних тиров меняем
-     * режим загрузки перед созданием скриншота.
-     */
-    const images =
-        [
-            ...tierList.querySelectorAll(
-                'img'
-            )
-        ];
-
-    images.forEach(
-        image => {
-            image.loading =
-                'eager';
-        }
-    );
-
-    await Promise.all(
-        images.map(
-            image =>
-                waitForScreenshotImage(
-                    image
-                )
-        )
-    );
-
-    /*
-     * Даём браузеру два кадра на перерасчёт layout
-     * после загрузки обложек.
-     */
-    await new Promise(
-        resolve => {
-            requestAnimationFrame(
-                () => {
-                    requestAnimationFrame(
-                        resolve
-                    );
-                }
-            );
-        }
-    );
-
-    /*
-     * Используем фактические границы тир-листа.
-     * scrollWidth / scrollHeight могут захватывать
-     * скрытые popup и создавать пустое пространство.
-     */
-    const tierListRect =
-        tierList.getBoundingClientRect();
-
-    try {
-        const canvas =
-            await window.html2canvas(
-                tierList,
-                {
-                    backgroundColor:
-                        '#f3f4f6',
-
-                    scale: 2,
-
-                    useCORS:
-                        true,
-
-                    allowTaint:
-                        false,
-
-                    foreignObjectRendering:
-                        false,
-
-                    logging:
-                        false,
-
-                    imageTimeout:
-                        15000,
-
-                    width:
-                        Math.ceil(
-                            tierListRect.width
-                        ),
-
-                    height:
-                        Math.ceil(
-                            tierListRect.height
-                        ),
-
-                    windowWidth:
-                        window.innerWidth,
-
-                    windowHeight:
-                        window.innerHeight,
-
-                    scrollX:
-                        0,
-
-                    scrollY:
-                        0,
-
-                    onclone:
-                        clonedDocument => {
-                            const clonedTierList =
-                                clonedDocument.querySelector(
-                                    '.custom-tier-list'
-                                );
-
-                            if (
-                                !clonedTierList
-                            ) {
-                                return;
-                            }
-
-                            clonedTierList.classList.add(
-                                'custom-screenshot-render'
-                            );
-
-                            const style =
-                                clonedDocument.createElement(
-                                    'style'
-                                );
-
-                            style.textContent = `
-                                /*
-                                 * Отключаем эффекты, которые
-                                 * могут изменить геометрию.
-                                 */
-                                *,
-                                *::before,
-                                *::after {
-                                    animation: none !important;
-                                    transition: none !important;
-                                }
-
-                                /*
-                                 * html2canvas нестабильно обрабатывает
-                                 * object-fit внутри Grid. Размер и позиция
-                                 * обложек задаются вручную в JavaScript
-                                 * после добавления этого style.
-                                 */
-                                .custom-screenshot-render
-                                .game-media {
-                                    position: relative !important;
-                                    overflow: hidden !important;
-                                }
-
-                                .custom-screenshot-render
-                                .game-cover {
-                                    position: absolute !important;
-
-                                    display: block !important;
-
-                                    min-width: 0 !important;
-                                    min-height: 0 !important;
-                                    max-width: none !important;
-                                    max-height: none !important;
-
-                                    object-position: center !important;
-                                }
-
-                                /*
-                                 * Отключаем hover, focus и тени карточек.
-                                 */
-                                .custom-screenshot-render
-                                .game-card,
-                                .custom-screenshot-render
-                                .game-card:hover,
-                                .custom-screenshot-render
-                                .game-card:focus,
-                                .custom-screenshot-render
-                                .game-card:focus-within {
-                                    transform: none !important;
-                                    translate: none !important;
-                                    rotate: none !important;
-                                    scale: none !important;
-
-                                    opacity: 1 !important;
-                                    filter: none !important;
-                                    box-shadow: none !important;
-                                }
-
-                                /*
-                                 * Не допускаем выхода содержимого
-                                 * карточек и рядов за их границы.
-                                 */
-                                .custom-screenshot-render
-                                .custom-tier-row,
-                                .custom-screenshot-render
-                                .custom-games-container {
-                                    overflow: hidden !important;
-                                    box-shadow: none !important;
-                                }
-
-                                /*
-                                 * Скрываем служебные элементы.
-                                 */
-                                .custom-screenshot-render
-                                .favorite-button,
-                                .custom-screenshot-render
-                                .game-info-button,
-                                .custom-screenshot-render
-                                .game-preview-popup,
-                                .custom-screenshot-render
-                                .custom-drop-placeholder,
-                                .custom-screenshot-render
-                                .is-dragging {
-                                    display: none !important;
-                                }
-
-                                /*
-                                 * Не даём карточкам сжиматься.
-                                 */
-                                .custom-screenshot-render
-                                .game-card {
-                                    flex-shrink: 0 !important;
-                                }
-
-                                /*
-                                 * Сохраняем фон рядов без зазоров.
-                                 */
-                                .custom-screenshot-render
-                                .custom-tier-row-s {
-                                    background: #fffcf1 !important;
-                                }
-
-                                .custom-screenshot-render
-                                .custom-tier-row-a {
-                                    background: #fff9f5 !important;
-                                }
-
-                                .custom-screenshot-render
-                                .custom-tier-row-b {
-                                    background: #fffdf5 !important;
-                                }
-
-                                .custom-screenshot-render
-                                .custom-tier-row-c {
-                                    background: #f8fcf5 !important;
-                                }
-
-                                .custom-screenshot-render
-                                .custom-tier-row-d {
-                                    background: #f5fbfd !important;
-                                }
-
-                                .custom-screenshot-render
-                                .custom-tier-row-e {
-                                    background: #faf9fd !important;
-                                }
-
-                                .custom-screenshot-render
-                                .custom-tier-row-f {
-                                    background: #f7f9fc !important;
-                                }
-                            `;
-
-                            clonedDocument.head.appendChild(
-                                style
-                            );
-
-                            /*
-                             * Ручная реализация object-fit: cover.
-                             *
-                             * Это обход ограничения html2canvas:
-                             * обложки масштабируются до заполнения
-                             * блока .game-media и обрезаются по краям.
-                             */
-                            clonedDocument
-                                .querySelectorAll(
-                                    '.custom-screenshot-render .game-media'
-                                )
-                                .forEach(
-                                    media => {
-                                        const image =
-                                            media.querySelector(
-                                                '.game-cover'
-                                            );
-
-                                        if (
-                                            !image ||
-                                            !image.naturalWidth ||
-                                            !image.naturalHeight
-                                        ) {
-                                            return;
-                                        }
-
-                                        const mediaWidth =
-                                            media.offsetWidth;
-
-                                        const mediaHeight =
-                                            media.offsetHeight;
-
-                                        if (
-                                            !mediaWidth ||
-                                            !mediaHeight
-                                        ) {
-                                            return;
-                                        }
-
-                                        const imageRatio =
-                                            image.naturalWidth /
-                                            image.naturalHeight;
-
-                                        const mediaRatio =
-                                            mediaWidth /
-                                            mediaHeight;
-
-                                        let renderedWidth;
-                                        let renderedHeight;
-
-                                        /*
-                                         * Повторяем поведение cover:
-                                         * широкая картинка обрезается
-                                         * слева и справа, высокая —
-                                         * сверху и снизу.
-                                         */
-                                        if (
-                                            imageRatio >
-                                            mediaRatio
-                                        ) {
-                                            renderedHeight =
-                                                mediaHeight;
-
-                                            renderedWidth =
-                                                mediaHeight *
-                                                imageRatio;
-                                        } else {
-                                            renderedWidth =
-                                                mediaWidth;
-
-                                            renderedHeight =
-                                                mediaWidth /
-                                                imageRatio;
-                                        }
-
-                                        const offsetLeft =
-                                            (
-                                                mediaWidth -
-                                                renderedWidth
-                                            ) / 2;
-
-                                        const offsetTop =
-                                            (
-                                                mediaHeight -
-                                                renderedHeight
-                                            ) / 2;
-
-                                        image.style.setProperty(
-                                            'position',
-                                            'absolute',
-                                            'important'
-                                        );
-
-                                        image.style.setProperty(
-                                            'display',
-                                            'block',
-                                            'important'
-                                        );
-
-                                        image.style.setProperty(
-                                            'width',
-                                            `${renderedWidth}px`,
-                                            'important'
-                                        );
-
-                                        image.style.setProperty(
-                                            'height',
-                                            `${renderedHeight}px`,
-                                            'important'
-                                        );
-
-                                        image.style.setProperty(
-                                            'max-width',
-                                            'none',
-                                            'important'
-                                        );
-
-                                        image.style.setProperty(
-                                            'max-height',
-                                            'none',
-                                            'important'
-                                        );
-
-                                        image.style.setProperty(
-                                            'left',
-                                            `${offsetLeft}px`,
-                                            'important'
-                                        );
-
-                                        image.style.setProperty(
-                                            'top',
-                                            `${offsetTop}px`,
-                                            'important'
-                                        );
-
-                                        image.style.setProperty(
-                                            'right',
-                                            'auto',
-                                            'important'
-                                        );
-
-                                        image.style.setProperty(
-                                            'bottom',
-                                            'auto',
-                                            'important'
-                                        );
-
-                                        image.style.setProperty(
-                                            'object-fit',
-                                            'fill',
-                                            'important'
-                                        );
-                                    }
-                                );
-                        }
-                }
-            );
-
-        const link =
-            document.createElement(
-                'a'
-            );
-
-        link.download =
-            'my-roguelike-tierlist.png';
-
-        link.href =
-            canvas.toDataURL(
-                'image/png'
-            );
-
-        link.click();
-
-        showStatus(
-            'Скриншот сохранён'
-        );
-    } catch (
-        error
-    ) {
-        console.error(
-            'Ошибка создания скриншота:',
-            error
-        );
-
-        showStatus(
-            'Не удалось создать скриншот'
-        );
-    } finally {
-        if (
-            button
-        ) {
-            button.disabled =
-                false;
-
-            button.textContent =
-                'Скачать скриншот';
-        }
-    }
-}
-function waitForScreenshotImage(
-    image
-) {
-    if (
-        image.complete
-    ) {
-        return image.decode?.()
-            .catch(
-                () => {}
-            ) ||
-            Promise.resolve();
-    }
-
-    return new Promise(
-        resolve => {
-            const timeout =
-                window.setTimeout(
-                    resolve,
-                    15000
-                );
-
-            const finish =
-                () => {
-                    window.clearTimeout(
-                        timeout
-                    );
-
-                    resolve();
-                };
-
-            image.addEventListener(
-                'load',
-                finish,
-                {
-                    once: true
-                }
-            );
-
-            image.addEventListener(
-                'error',
-                finish,
-                {
-                    once: true
-                }
-            );
-        }
-    );
-}
-
 
 function showLoadingError() {
     const tierList =

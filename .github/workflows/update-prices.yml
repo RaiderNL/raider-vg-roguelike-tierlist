@@ -10,6 +10,9 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: update-prices-${{ github.ref }}
+
 jobs:
   update-prices:
     runs-on: ubuntu-latest

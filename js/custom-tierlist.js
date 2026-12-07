@@ -1,6 +1,8 @@
 import {
     TIER_NAMES
 } from './config.js';
+import { getGameId } from './data.js';
+export { getGameId } from './data.js';
 
 
 const CUSTOM_TIERLIST_STORAGE_KEY =
@@ -18,6 +20,7 @@ export const CUSTOM_TIER_NAMES = [
 export const REMOVED_TIER_NAME =
     'REMOVED';
 
+const LAYOUT_TIERS = [...CUSTOM_TIER_NAMES, REMOVED_TIER_NAME];
 
 /*
  * Создаёт структуру со всеми тирами.
@@ -44,39 +47,31 @@ export function createEmptyLayout() {
 export function createInitialLayout(
     games
 ) {
-    const layout =
-        createEmptyLayout();
-
-    games.forEach(
-        game => {
-            const gameId =
-                getGameId(
-                    game
-                );
-
-            if (
-                gameId
-            ) {
-                layout.UNRANKED.push(
-                    gameId
-                );
-            }
-        }
-    );
-
-    return layout;
+    return normalizeLayout(null, games);
 }
 
+// requestedIndex is measured before removing the card from its source tier.
+export function moveGameToTier(layout, gameId, targetTier, requestedIndex) {
+    if (!layout || !LAYOUT_TIERS.includes(targetTier)) return layout;
 
-/*
- * Берёт стабильный ID из колонки ID Google Sheets.
- */
-export function getGameId(
-    game
-) {
-    return String(
-        game?.ID || ''
-    ).trim();
+    const sourceTier = findGameTier(layout, gameId);
+    if (!sourceTier) return layout;
+
+    const sourceIndex = layout[sourceTier].indexOf(gameId);
+    const target = layout[targetTier] ?? [];
+    const nextSource = layout[sourceTier].filter(id => id !== gameId);
+    const nextTarget = sourceTier === targetTier ? nextSource : [...target];
+    let index = Number.isInteger(requestedIndex) ? requestedIndex : target.length;
+    if (sourceTier === targetTier && sourceIndex < index) index--;
+    index = Math.min(nextTarget.length, Math.max(0, index));
+    if (sourceTier === targetTier && index === sourceIndex) return layout;
+
+    nextTarget.splice(index, 0, gameId);
+    return { ...layout, [sourceTier]: nextSource, [targetTier]: nextTarget };
+}
+
+export function findGameTier(layout, gameId) {
+    return LAYOUT_TIERS.find(tier => layout?.[tier]?.includes(gameId)) ?? null;
 }
 
 
@@ -337,6 +332,7 @@ export function normalizeLayout(
                 normalizedLayout.UNRANKED.push(
                     gameId
                 );
+                usedIds.add(gameId);
             }
         }
     );
@@ -383,11 +379,6 @@ export function createShareUrl(
             window.location.href
         );
 
-    url.searchParams.delete(
-    CUSTOM_TIERLIST_PARAMETER
-);
-
-
     url.searchParams.set(
         CUSTOM_TIERLIST_PARAMETER,
         encodeLayout(
@@ -398,6 +389,12 @@ export function createShareUrl(
     return url.href;
 }
 
+export function removeSharedLayoutFromUrl() {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(CUSTOM_TIERLIST_PARAMETER)) return;
+    url.searchParams.delete(CUSTOM_TIERLIST_PARAMETER);
+    window.history.replaceState({}, '', url);
+}
 
 function isLayoutObject(
     layout

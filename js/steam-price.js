@@ -1,3 +1,5 @@
+import { getSteamAppIdFromGame } from './steam-app-id.js';
+
 const PRICES_FILE_URL =
     new URL(
         '../prices.json',
@@ -53,8 +55,7 @@ const priceCache =
     new Map();
 
 
-const registeredCards =
-    new Set();
+const priceAppIdByCard = new WeakMap();
 
 
 /*
@@ -84,6 +85,7 @@ export function setPriceMode(
     if (
         priceModeEnabled
     ) {
+        if (!pricesLoaded) loadStaticPrices();
         renderAllPrices();
 
         return;
@@ -121,13 +123,9 @@ export function registerPriceCard(
     }
 
 
-    card._steamPriceGame =
-        game;
-
-
-    registeredCards.add(
-        card
-    );
+    const appId = getSteamAppIdFromGame(game);
+    if (!appId) return;
+    priceAppIdByCard.set(card, appId);
 
 
     if (
@@ -137,18 +135,6 @@ export function registerPriceCard(
             card
         );
     }
-}
-
-
-/*
- * Удаление карточки из списка отслеживания.
- */
-export function unregisterPriceCard(
-    card
-) {
-    registeredCards.delete(
-        card
-    );
 }
 
 
@@ -232,22 +218,11 @@ export async function loadStaticPrices() {
                     }
 
 
-                    if (
-                        priceModeEnabled
-                    ) {
-                        renderAllPrices();
-                    }
-
-
                     return priceCache;
                 }
             )
             .catch(
                 error => {
-                    pricesLoaded =
-                        false;
-
-
                     console.warn(
                         'Ошибка загрузки prices.json:',
                         error
@@ -261,6 +236,7 @@ export async function loadStaticPrices() {
                 () => {
                     pricesLoadingPromise =
                         null;
+                    if (priceModeEnabled) renderAllPrices();
                 }
             );
 
@@ -311,24 +287,7 @@ export function getPricesUpdatedAt() {
  * Обновляет цены на всех зарегистрированных карточках.
  */
 export function renderAllPrices() {
-    registeredCards.forEach(
-        card => {
-            if (
-                !card.isConnected
-            ) {
-                registeredCards.delete(
-                    card
-                );
-
-                return;
-            }
-
-
-            renderPriceForCard(
-                card
-            );
-        }
-    );
+    document.querySelectorAll('.game-card').forEach(renderPriceForCard);
 }
 
 
@@ -343,14 +302,7 @@ function renderPriceForCard(
     );
 
 
-    const game =
-        card._steamPriceGame;
-
-
-    const appId =
-        getSteamAppIdFromGame(
-            game
-        );
+    const appId = priceAppIdByCard.get(card);
 
 
     if (
@@ -367,7 +319,7 @@ function renderPriceForCard(
 
 
     if (
-        !pricesLoaded
+        !pricesLoaded && pricesLoadingPromise
     ) {
         showPriceLoading(
             card
@@ -393,85 +345,6 @@ function renderPriceForCard(
         card,
         priceData
     );
-}
-
-
-/*
- * Получение Steam App ID из данных игры.
- */
-function getSteamAppIdFromGame(
-    game
-) {
-    if (
-        !game
-    ) {
-        return null;
-    }
-
-
-    const possibleValues = [
-        game['App ID'],
-        game['AppID'],
-        game.appid,
-        game.appId,
-        game['Steam Link'],
-        game.steamLink,
-        game.steam_link
-    ];
-
-
-    for (
-        const value of possibleValues
-    ) {
-        const appId =
-            getSteamAppId(
-                value
-            );
-
-
-        if (
-            appId
-        ) {
-            return appId;
-        }
-    }
-
-
-    return null;
-}
-
-
-/*
- * Получение App ID из ссылки Steam
- * или из числового значения.
- */
-function getSteamAppId(
-    value
-) {
-    const text =
-        String(
-            value || ''
-        ).trim();
-
-
-    if (
-        /^\d+$/.test(
-            text
-        )
-    ) {
-        return text;
-    }
-
-
-    const match =
-        text.match(
-            /\/app\/(\d+)/i
-        );
-
-
-    return match
-        ? match[1]
-        : null;
 }
 
 
@@ -712,7 +585,7 @@ function cancelPriceRemoval(
  * Удаление цены при выключении режима.
  */
 function hideAllPrices() {
-    registeredCards.forEach(
+    document.querySelectorAll('.game-card').forEach(
         card => {
             const priceElement =
                 card.querySelector(

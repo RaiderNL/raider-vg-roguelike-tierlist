@@ -1,3 +1,5 @@
+import { findGameTier, moveGameToTier } from './custom-tierlist.js';
+
 let currentDragState = null;
 
 let currentLayoutGetter = null;
@@ -128,7 +130,7 @@ function handleDragStart(
     if (
         event.target instanceof Element &&
         event.target.closest(
-    '.game-info-button, .favorite-button'
+    '.game-info-button, .favorite-button, .custom-move-card'
 )
 
     ) {
@@ -175,11 +177,6 @@ function handleDragStart(
     currentDragState = {
         gameId,
         card,
-        sourceTier,
-        sourceIndex:
-            layout[sourceTier].indexOf(
-                gameId
-            ),
         dropZone: null,
         placement: null,
         placeholderKey: null
@@ -415,9 +412,18 @@ function handleDragOver(
     if (
         !dropZone
     ) {
+        currentDragState.dropZone = null;
+        currentDragState.placement = null;
+        currentDragState.placeholderKey = null;
+        removeDropPlaceholder();
+        setActiveDropZone(null);
         return;
     }
 
+    if (currentDragState.dropZone !== dropZone) {
+        currentDragState.placement = null;
+        currentDragState.placeholderKey = null;
+    }
     currentDragState.dropZone =
         dropZone;
 
@@ -592,6 +598,10 @@ function handleDragEnter(
         return;
     }
 
+    if (currentDragState.dropZone !== dropZone) {
+        currentDragState.placement = null;
+        currentDragState.placeholderKey = null;
+    }
     currentDragState.dropZone =
         dropZone;
 
@@ -1659,11 +1669,7 @@ function handleDrop(
         return;
     }
 
-    const dropZone =
-        getDropZone(
-            event.target
-        ) ||
-        currentDragState.dropZone;
+    const dropZone = getDropZone(event.target) || updateSideTrashZones(event);
 
     if (
         !dropZone
@@ -1721,8 +1727,8 @@ function handleDrop(
         return;
     }
 
-    const placement =
-        currentDragState.placement || {
+    const placement = currentDragState.placement?.tier === targetTier
+        ? currentDragState.placement : {
             tier: targetTier,
             index:
                 Array.isArray(
@@ -1895,154 +1901,9 @@ function setActiveDropZone(
             }
         );
 
-    dropZone.classList.add(
+    dropZone?.classList.add(
         'is-drop-target'
     );
-}
-
-
-/*
- * =========================================================
- * Изменение layout
- * =========================================================
- */
-
-function moveGameToTier(
-    layout,
-    gameId,
-    targetTier,
-    requestedIndex
-) {
-    const updatedLayout =
-        cloneLayout(
-            layout
-        );
-
-    const sourceTier =
-        findGameTier(
-            updatedLayout,
-            gameId
-        );
-
-    const sourceIndex =
-        sourceTier
-            ? updatedLayout[sourceTier].indexOf(
-                gameId
-            )
-            : -1;
-
-    Object.keys(
-        updatedLayout
-    ).forEach(
-        tier => {
-            updatedLayout[tier] =
-                updatedLayout[tier].filter(
-                    value =>
-                        String(
-                            value
-                        ) !== String(
-                            gameId
-                        )
-                );
-        }
-    );
-
-    if (
-        !Array.isArray(
-            updatedLayout[targetTier]
-        )
-    ) {
-        updatedLayout[targetTier] =
-            [];
-    }
-
-    let insertionIndex =
-        Number.isInteger(
-            requestedIndex
-        )
-            ? requestedIndex
-            : updatedLayout[targetTier].length;
-
-    if (
-        sourceTier === targetTier &&
-        sourceIndex >= 0 &&
-        sourceIndex < insertionIndex
-    ) {
-        insertionIndex--;
-    }
-
-    insertionIndex =
-        Math.max(
-            0,
-            Math.min(
-                insertionIndex,
-                updatedLayout[targetTier].length
-            )
-        );
-
-    updatedLayout[targetTier].splice(
-        insertionIndex,
-        0,
-        gameId
-    );
-
-    return updatedLayout;
-}
-
-
-function findGameTier(
-    layout,
-    gameId
-) {
-    if (
-        !layout
-    ) {
-        return null;
-    }
-
-    return Object.keys(
-        layout
-    ).find(
-        tier =>
-            Array.isArray(
-                layout[tier]
-            ) &&
-            layout[tier].some(
-                value =>
-                    String(
-                        value
-                    ) === String(
-                        gameId
-                    )
-            )
-    ) || null;
-}
-
-
-function cloneLayout(
-    layout
-) {
-    const clonedLayout = {};
-
-    Object.entries(
-        layout
-    ).forEach(
-        ([
-            tier,
-            gameIds
-        ]) => {
-            clonedLayout[tier] =
-                Array.isArray(
-                    gameIds
-                )
-                    ? [
-                        ...gameIds
-                    ]
-                    : [];
-        }
-    );
-
-    return clonedLayout;
 }
 
 

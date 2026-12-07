@@ -20,21 +20,8 @@ import {
     SHARED_FAVORITES_PARAMETER,
     FAVORITES_ONLY_VALUE
 } from './config.js';
-
-
-/*
- * =========================================================
- * Стабильный ID игры
- * =========================================================
- */
-
-export function getGameId(
-    game
-) {
-    return String(
-        game?.['ID'] || ''
-    ).trim();
-}
+import { getGameId } from './data.js';
+export { getGameId };
 
 
 /*

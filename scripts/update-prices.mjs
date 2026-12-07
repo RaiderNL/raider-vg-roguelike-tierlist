@@ -1,400 +1,138 @@
 import fs from 'node:fs/promises';
+import { setTimeout as wait } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { SHEET_URL } from '../js/config.js';
+import { parseGameCatalog } from '../js/data.js';
+import { getSteamAppIdFromGame } from '../js/steam-app-id.js';
 
-const SHEET_ID =
-    '1WOZWwc-DohQsz6wwEOOF7xaVv2Y2MHCi_4kOq7yOK1s';
+const PRICES_FILE = new URL('../prices.json', import.meta.url);
+const STEAM_API_URL = 'https://store.steampowered.com/api/appdetails';
+const REQUEST_DELAY = 1000;
+const REQUEST_TIMEOUT = 15000;
+const MAX_TEMPORARY_FAILURE_RATE = 0.25;
 
-const SHEET_GID =
-    '0';
-
-const SHEET_URL =
-    `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}`;
-
-const STEAM_API_URL =
-    'https://store.steampowered.com/api/appdetails';
-
-const REQUEST_DELAY =
-    1000;
-
-const PRICES_FILE =
-    './prices.json';
-
-
-async function main() {
-    const csvResponse =
-        await fetch(
-            SHEET_URL
-        );
-
-
-    if (!csvResponse.ok) {
-        throw new Error(
-            `Ошибка загрузки Google Sheets: ${csvResponse.status}`
-        );
-    }
-
-
-    const csvText =
-        await csvResponse.text();
-
-
-    const games =
-        parseCsv(
-            csvText
-        );
-
-
-    const appIds =
-        games
-            .map(game => {
-                return getSteamAppId(
-                    game['Steam Link']
-                );
-            })
-            .filter(Boolean);
-
-
-    const uniqueAppIds =
-        [...new Set(appIds)];
-
-
-    const prices =
-        {};
-
-
-    for (
-        let index = 0;
-        index < uniqueAppIds.length;
-        index++
-    ) {
-        const appId =
-            uniqueAppIds[index];
-
-
-        console.log(
-            `Загрузка ${index + 1}/${uniqueAppIds.length}: ${appId}`
-        );
-
-
-        const priceData =
-            await fetchSteamPrice(
-                appId
-            );
-
-
-        prices[appId] =
-            priceData;
-
-
-        if (
-            index < uniqueAppIds.length - 1
-        ) {
-            await wait(
-                REQUEST_DELAY
-            );
-        }
-    }
-
-
-    await fs.writeFile(
-        PRICES_FILE,
-        JSON.stringify(
-            {
-                updatedAt:
-                    new Date().toISOString(),
-
-                prices:
-                    prices
-            },
-            null,
-            2
-        ) + '\n'
-    );
-
-
-    console.log(
-        `Файл ${PRICES_FILE} обновлён. Игр: ${uniqueAppIds.length}`
-    );
-}
-
-
-async function fetchSteamPrice(
-    appId
-) {
-    const url =
-        `${STEAM_API_URL}?appids=${appId}&cc=ru&l=russian`;
-
+export async function fetchSteamPrice(appId, fetchImpl = fetch) {
+    const url = `${STEAM_API_URL}?appids=${appId}&cc=ru&l=russian`;
 
     try {
-        const response =
-            await fetch(
-                url,
-                {
-                    headers: {
-                        'User-Agent':
-                            'Mozilla/5.0'
-                    }
-                }
-            );
-
-
-        if (!response.ok) {
-            console.warn(
-                `Steam вернул ${response.status} для ${appId}`
-            );
-
-
-            return {
-                available:
-                    false,
-
-                error:
-                    `HTTP ${response.status}`
-            };
-        }
-
-
-        const result =
-            await response.json();
-
-
-        const appResult =
-            result?.[appId];
-
-
-        if (
-            !appResult?.success ||
-            !appResult?.data
-        ) {
-            return {
-                available:
-                    false,
-
-                error:
-                    'Данные игры недоступны'
-            };
-        }
-
-
-        const gameData =
-            appResult.data;
-
-
-        if (
-            gameData.is_free
-        ) {
-            return {
-                available:
-                    true,
-
-                finalFormatted:
-                    'Бесплатно',
-
-                initialFormatted:
-                    '',
-
-                discountPercent:
-                    0
-            };
-        }
-
-
-        const overview =
-            gameData.price_overview;
-
-
-        if (
-            !overview
-        ) {
-            return {
-                available:
-                    false,
-
-                error:
-                    'Цена отсутствует'
-            };
-        }
-
-
-        return {
-            available:
-                true,
-
-            finalFormatted:
-                overview.final_formatted ||
-                '',
-
-            initialFormatted:
-                overview.initial_formatted ||
-                '',
-
-            discountPercent:
-                Number(
-                    overview.discount_percent
-                ) || 0
-        };
-    } catch (error) {
-        return {
-            available:
-                false,
-
-            error:
-                error.message
-        };
-    }
-}
-
-
-function getSteamAppId(
-    steamLink
-) {
-    const link =
-        String(
-            steamLink || ''
-        ).trim();
-
-
-    const match =
-        link.match(
-            /(?:store\.steampowered\.com|steamcommunity\.com)\/app\/(\d+)/i
-        );
-
-
-    return match
-        ? match[1]
-        : null;
-}
-
-
-function parseCsv(
-    csv
-) {
-    const rows =
-        csv
-            .trim()
-            .split(/\r?\n/)
-            .map(line => parseCsvLine(line));
-
-
-    if (
-        rows.length === 0
-    ) {
-        return [];
-    }
-
-
-    const headers =
-        rows.shift();
-
-
-    return rows.map(row => {
-        const game =
-            {};
-
-
-        headers.forEach((header, index) => {
-            game[header] =
-                row[index] || '';
+        const response = await fetchImpl(url, {
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT)
         });
 
+        if (!response.ok) {
+            return { temporaryError: `HTTP ${response.status}` };
+        }
 
-        return game;
-    });
+        const result = await response.json();
+        const app = result?.[appId];
+        if (app?.success === false) {
+            // Steam does not say why appdetails rejected the request.
+            return { temporaryError: 'Steam не вернул данные игры' };
+        }
+        if (app?.success !== true || !app.data || typeof app.data !== 'object') {
+            return { temporaryError: 'Неожиданный ответ Steam' };
+        }
+
+        if (app.data.is_free) {
+            return { price: {
+                available: true,
+                finalFormatted: 'Бесплатно',
+                initialFormatted: '',
+                discountPercent: 0
+            } };
+        }
+
+        const overview = app.data.price_overview;
+        if (!overview) {
+            return { price: { available: false, error: 'Цена отсутствует' } };
+        }
+        if (!overview.final_formatted) {
+            return { temporaryError: 'Steam вернул цену без итогового значения' };
+        }
+
+        return { price: {
+            available: true,
+            finalFormatted: overview.final_formatted,
+            initialFormatted: overview.initial_formatted || '',
+            discountPercent: Number(overview.discount_percent) || 0
+        } };
+    } catch (error) {
+        return { temporaryError: error.message };
+    }
 }
 
+export async function collectPrices(appIds, previousPrices, {
+    getPrice = fetchSteamPrice,
+    delay = () => wait(REQUEST_DELAY),
+    warn = console.warn
+} = {}) {
+    if (!appIds.length) throw new Error('В каталоге не найдено ни одного Steam App ID');
 
-function parseCsvLine(
-    line
-) {
-    const values =
-        [];
+    const prices = {};
+    let temporaryFailures = 0;
 
+    for (const [index, appId] of appIds.entries()) {
+        const { price, temporaryError } = await getPrice(appId);
 
-    let value =
-        '';
-
-    let insideQuotes =
-        false;
-
-
-    for (
-        let index = 0;
-        index < line.length;
-        index++
-    ) {
-        const character =
-            line[index];
-
-
-        if (
-            character === '"'
-        ) {
-            if (
-                insideQuotes &&
-                line[index + 1] === '"'
-            ) {
-                value +=
-                    '"';
-
-                index++;
-
-                continue;
+        if (temporaryError !== undefined) {
+            temporaryFailures++;
+            warn(`Steam ${appId}: ${temporaryError}`);
+            if (Object.hasOwn(previousPrices, appId)) {
+                prices[appId] = previousPrices[appId];
             }
 
-
-            insideQuotes =
-                !insideQuotes;
-
-            continue;
+            // Once over budget, remaining successes cannot salvage this run.
+            if (temporaryFailures / appIds.length > MAX_TEMPORARY_FAILURE_RATE) {
+                throw new Error(`Слишком много ошибок Steam (${temporaryFailures} из ${appIds.length}); цены не изменены`);
+            }
+        } else {
+            prices[appId] = price;
         }
 
-
-        if (
-            character === ',' &&
-            !insideQuotes
-        ) {
-            values.push(
-                value
-            );
-
-            value =
-                '';
-
-            continue;
-        }
-
-
-        value +=
-            character;
+        if (index < appIds.length - 1) await delay();
     }
 
-
-    values.push(
-        value
-    );
-
-
-    return values;
+    return prices;
 }
 
+async function readPreviousPrices() {
+    try {
+        const snapshot = JSON.parse(await fs.readFile(PRICES_FILE, 'utf8'));
+        if (!snapshot?.prices || typeof snapshot.prices !== 'object' || Array.isArray(snapshot.prices)) {
+            throw new Error('Некорректный файл prices.json');
+        }
+        return snapshot.prices;
+    } catch (error) {
+        if (error.code === 'ENOENT') return {};
+        throw error;
+    }
+}
 
-function wait(
-    milliseconds
-) {
-    return new Promise(resolve => {
-        setTimeout(
-            resolve,
-            milliseconds
-        );
+async function main() {
+    const response = await fetch(SHEET_URL, { signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
+    if (!response.ok) throw new Error(`Ошибка загрузки Google Sheets: ${response.status}`);
+
+    const games = parseGameCatalog(await response.text());
+    const appIds = [...new Set(games.map(getSteamAppIdFromGame).filter(Boolean))];
+    const previousPrices = await readPreviousPrices();
+    const prices = await collectPrices(appIds, previousPrices);
+
+    if (JSON.stringify(prices) === JSON.stringify(previousPrices)) {
+        console.log('Цены не изменились');
+        return;
+    }
+
+    await fs.writeFile(PRICES_FILE, JSON.stringify({
+        updatedAt: new Date().toISOString(),
+        prices
+    }, null, 2) + '\n');
+    console.log(`Цены обновлены. Игр: ${Object.keys(prices).length}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    main().catch(error => {
+        console.error(error);
+        process.exitCode = 1;
     });
 }
-
-
-main().catch(error => {
-    console.error(
-        error
-    );
-
-    process.exit(
-        1
-    );
-});

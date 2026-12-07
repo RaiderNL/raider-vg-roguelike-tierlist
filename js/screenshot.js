@@ -23,6 +23,9 @@ import {
 import {
     elements
 } from './dom.js';
+import {
+    canCaptureScreenshot, captureScreenshot, downloadCanvasAsPng, SCREENSHOT_IMAGE_TIMEOUT
+} from './screenshot-capture.js';
 
 
 const SCREENSHOT_FORMAT_VERTICAL =
@@ -48,9 +51,6 @@ const SCREENSHOT_BUTTON_DEFAULT_LABEL =
 
 const SCREENSHOT_BUTTON_LOADING_LABEL =
     'Создание скриншота…';
-
-const SCREENSHOT_IMAGE_TIMEOUT =
-    15000;
 
 const LANDSCAPE_WIDTH =
     1920;
@@ -603,10 +603,7 @@ export async function downloadTierListScreenshot(
         return;
     }
 
-    if (
-        typeof window.html2canvas !==
-        'function'
-    ) {
+    if (!canCaptureScreenshot()) {
         window.alert(
             'Модуль скриншота ещё не загрузился.'
         );
@@ -628,36 +625,12 @@ export async function downloadTierListScreenshot(
     closeAllPreviews();
 
     try {
-        await prepareImagesForScreenshot(
-            tierList
+        const canvas = await captureScreenshot(tierList, () =>
+            getScreenshotCaptureOptions(tierList, { isLandscape })
         );
-
-        /*
-         * Даём браузеру два кадра на применение eager-loading
-         * и перерасчёт размеров после загрузки изображений.
-         */
-        await waitForTwoAnimationFrames();
-
-        const captureOptions =
-            getScreenshotCaptureOptions(
-                tierList,
-                {
-                    isLandscape
-                }
-            );
-
-        const canvas =
-            await window.html2canvas(
-                tierList,
-                captureOptions
-            );
-
-        downloadCanvasAsPng(
-            canvas,
-            {
-                isLandscape
-            }
-        );
+        downloadCanvasAsPng(canvas, isLandscape
+            ? 'raider-roguelike-tierlist-16x9.png'
+            : 'raider-roguelike-tierlist.png');
     } catch (
         error
     ) {
@@ -1068,111 +1041,6 @@ function getScreenshotCloneStyles() {
             -webkit-line-clamp: 2 !important;
         }
     `;
-}
-
-
-/*
- * =========================================================
- * Подготовка изображений
- * =========================================================
- */
-
-async function prepareImagesForScreenshot(
-    tierList
-) {
-    const images =
-        [
-            ...tierList.querySelectorAll(
-                'img'
-            )
-        ];
-
-    images.forEach(
-        image => {
-            image.loading =
-                'eager';
-        }
-    );
-
-    await Promise.all(
-        images.map(
-            waitForImage
-        )
-    );
-}
-
-
-function waitForImage(
-    image
-) {
-    if (
-        image.complete
-    ) {
-        /*
-         * decode() даёт более надёжный результат,
-         * но поддерживается не во всех браузерах.
-         */
-        if (
-            typeof image.decode ===
-            'function'
-        ) {
-            return image.decode().catch(
-                () => {}
-            );
-        }
-
-        return Promise.resolve();
-    }
-
-    return new Promise(
-        resolve => {
-            const timeoutId =
-                window.setTimeout(
-                    resolve,
-                    SCREENSHOT_IMAGE_TIMEOUT
-                );
-
-            const finish =
-                () => {
-                    window.clearTimeout(
-                        timeoutId
-                    );
-
-                    resolve();
-                };
-
-            image.addEventListener(
-                'load',
-                finish,
-                {
-                    once: true
-                }
-            );
-
-            image.addEventListener(
-                'error',
-                finish,
-                {
-                    once: true
-                }
-            );
-        }
-    );
-}
-
-
-function waitForTwoAnimationFrames() {
-    return new Promise(
-        resolve => {
-            requestAnimationFrame(
-                () => {
-                    requestAnimationFrame(
-                        resolve
-                    );
-                }
-            );
-        }
-    );
 }
 
 
@@ -1700,35 +1568,4 @@ function applyLandscapeLayoutToDom(
                 );
         }
     );
-}
-
-
-/*
- * =========================================================
- * Скачивание canvas
- * =========================================================
- */
-
-function downloadCanvasAsPng(
-    canvas,
-    {
-        isLandscape = false
-    } = {}
-) {
-    const link =
-        document.createElement(
-            'a'
-        );
-
-    link.download =
-        isLandscape
-            ? 'raider-roguelike-tierlist-16x9.png'
-            : 'raider-roguelike-tierlist.png';
-
-    link.href =
-        canvas.toDataURL(
-            'image/png'
-        );
-
-    link.click();
 }
