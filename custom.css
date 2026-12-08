@@ -783,6 +783,49 @@ body.custom-mode-edit
     touch-action: auto;
 }
 
+.custom-toolbar-toggle {
+    display: none;
+}
+
+.custom-toolbar-content {
+    display: contents;
+}
+
+.custom-toolbar-toggle {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 5px 2px;
+    color: var(--color-dark);
+    font-weight: 800;
+    text-align: left;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+}
+
+.custom-toolbar-toggle span:first-child {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    color: #634b0a;
+    background: #fff8df;
+    border: 1px solid #ecd17a;
+    border-radius: 8px;
+}
+
+.custom-toolbar-content[hidden] {
+    display: none;
+}
+
+.custom-toolbar-toggle:focus-visible {
+    outline: 3px solid var(--color-primary-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+}
+
 .custom-move-card {
     width: calc(100% - 12px);
     min-height: 24px;
@@ -1555,6 +1598,50 @@ body.custom-page.custom-mode-edit.custom-drag-active
 
 
 @media (max-width: 600px) {
+    .custom-toolbar {
+        display: block;
+        padding: 10px 12px;
+    }
+
+    .custom-toolbar-toggle {
+        display: flex;
+        width: 100%;
+    }
+
+    .custom-toolbar-content {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 8px;
+    }
+
+    .custom-toolbar-content[hidden] {
+        display: none;
+    }
+
+    .custom-toolbar-content .custom-filter-group:first-child,
+    .custom-toolbar-content .price-mode-toggle {
+        grid-column: 1 / -1;
+    }
+
+    .custom-toolbar-content .custom-filter-group {
+        min-width: 0;
+    }
+
+    .custom-actions {
+        position: sticky;
+        bottom: calc(58px + env(safe-area-inset-bottom));
+        z-index: 12;
+        padding: 8px;
+        background: rgb(243 244 246 / 92%);
+        border-radius: var(--radius-md);
+        backdrop-filter: blur(10px);
+    }
+
+    .custom-action-button {
+        min-height: 42px;
+    }
+
     .custom-main {
         width: calc(100% - 20px);
         margin: 16px auto;

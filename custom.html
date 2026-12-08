@@ -157,10 +157,15 @@
              Панель фильтров
              ================================================= -->
 
-        <section
-            id="custom-edit-controls"
-            class="custom-edit-controls"
-        >
+         <section
+    id="custom-edit-controls"
+    class="custom-edit-controls custom-toolbar"
+    aria-label="Фильтры и отображение"
+>
+            <button class="custom-toolbar-toggle" type="button" aria-expanded="true" aria-controls="custom-toolbar-content">
+                <span aria-hidden="true">☰</span><span>Фильтры и отображение</span>
+            </button>
+            <div id="custom-toolbar-content" class="custom-toolbar-content">
             <div class="custom-filter-group">
 
                 <input
@@ -236,6 +241,7 @@
     <span aria-hidden="true">↻</span>
 </button>
 
+            </div>
         </section>
 
 

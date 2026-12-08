@@ -2904,6 +2904,150 @@ body.main-page {
     }
 }
 
+/* Visual refresh: compact toolbar and calmer card surfaces. */
+.tier-controls {
+    position: sticky;
+    top: 10px;
+    z-index: 20;
+    backdrop-filter: blur(12px);
+}
+
+.toolbar-section-toggle {
+    display: none;
+}
+
+.tier-controls-section.is-collapsed > :not(.toolbar-section-toggle) {
+    display: none;
+}
+
+.tier-controls-section.is-collapsed {
+    min-height: 56px;
+}
+
+.toolbar-section-chevron {
+    margin-left: auto;
+    transition: transform .2s ease;
+}
+
+.tier-controls-section.is-collapsed .toolbar-section-chevron {
+    transform: rotate(-90deg);
+}
+
+.video-presentation-active .tier-controls,
+.video-presentation-active .mobile-tier-navigation {
+    opacity: .18;
+    pointer-events: none;
+}
+
+.video-presentation-active .tier-row-presentation-active {
+    position: relative;
+    z-index: 2;
+    box-shadow: 0 0 0 3px rgb(232 199 102 / 55%), 0 12px 28px rgb(15 23 42 / 14%);
+}
+
+.video-presentation-active .tier-row-presentation-active::before {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    z-index: 3;
+    padding: 4px 8px;
+    color: #634b0a;
+    font-size: 11px;
+    font-weight: 800;
+    content: 'Сейчас';
+    background: #fff1bd;
+    border: 1px solid #d29f22;
+    border-radius: var(--radius-pill);
+}
+
+.game-card {
+    isolation: isolate;
+    transition: box-shadow .2s ease, transform .2s ease, filter .2s ease;
+}
+
+.game-card:hover {
+    filter: saturate(1.04);
+}
+
+.game-card .game-title {
+    min-height: 2.4em;
+    padding-inline: 4px;
+    line-height: 1.2;
+}
+
+.loading-error {
+    display: grid;
+    place-items: center;
+    min-height: 160px;
+    margin: 20px 0;
+    padding: 28px;
+    color: #7f1d1d;
+    text-align: center;
+    background: linear-gradient(135deg, #fff, #fff7f7);
+    border: 1px solid #fecaca;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-panel);
+}
+
+@media (min-width: 601px) {
+    .tier-controls-section {
+        transition: background .2s ease, border-color .2s ease;
+    }
+
+    .tier-controls-section:hover {
+        border-color: #d6b45d;
+    }
+}
+
+@media (max-width: 700px) {
+    .tier-controls {
+        position: relative;
+        top: auto;
+    }
+
+    .toolbar-section-toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 36px;
+        padding: 4px 2px;
+        color: #26313d;
+        font-size: 14px;
+        font-weight: 800;
+        text-align: left;
+        cursor: pointer;
+        background: transparent;
+        border: 0;
+    }
+
+    .toolbar-section-toggle-icon {
+        display: grid;
+        width: 28px;
+        height: 28px;
+        place-items: center;
+        color: #634b0a;
+        background: #fff8df;
+        border: 1px solid #ecd17a;
+        border-radius: 8px;
+    }
+
+    .tier-controls-section > .tier-controls-section-heading {
+        display: none;
+    }
+
+    .tier-controls-section:not(.is-collapsed) {
+        gap: 8px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .game-card,
+    .toolbar-section-chevron {
+        transition: none;
+    }
+}
+
 
 /*
  * =========================================================

@@ -95,6 +95,7 @@ function init() {
     cacheDomElements();
 
     setupGlobalBrowserEvents();
+    setupToolbarSections();
 
     setupUiControls(
         {
@@ -107,6 +108,16 @@ function init() {
     setupTierListScreenshot();
 
     loadApplicationData();
+}
+
+function setupToolbarSections() {
+    document.querySelectorAll('.toolbar-section-toggle').forEach(button => {
+        button.addEventListener('click', () => {
+            const section = button.closest('.tier-controls-section');
+            const isOpen = section.classList.toggle('is-collapsed');
+            button.setAttribute('aria-expanded', String(!isOpen));
+        });
+    });
 }
 
 

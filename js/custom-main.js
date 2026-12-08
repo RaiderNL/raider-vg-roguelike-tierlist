@@ -84,6 +84,7 @@ async function init() {
     setupModeSwitcher();
     setupControls();
     setupRemovedGamesToggle();
+    setupCustomToolbar();
 
     try {
         games =
@@ -127,6 +128,19 @@ async function init() {
 
         showLoadingError();
     }
+}
+
+function setupCustomToolbar() {
+    const button = document.querySelector('.custom-toolbar-toggle');
+    const content = document.querySelector('#custom-toolbar-content');
+    if (!button || !content) return;
+    content.hidden = window.matchMedia('(max-width: 600px)').matches;
+    button.setAttribute('aria-expanded', String(!content.hidden));
+
+    button.addEventListener('click', () => {
+        const collapsed = content.hidden = !content.hidden;
+        button.setAttribute('aria-expanded', String(!collapsed));
+    });
 }
 
 
