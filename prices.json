@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T09:00:16.161Z",
+  "updatedAt": "2026-12-12T05:22:51.525Z",
   "prices": {
     "337320": {
       "available": true,
@@ -15,9 +15,9 @@
     },
     "774291": {
       "available": true,
-      "finalFormatted": "96 руб.",
-      "initialFormatted": "385 руб.",
-      "discountPercent": 75
+      "finalFormatted": "385 руб.",
+      "initialFormatted": "",
+      "discountPercent": 0
     },
     "958520": {
       "available": true,
