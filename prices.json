@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T16:50:59.835Z",
+  "updatedAt": "2026-12-16T23:52:22.725Z",
   "prices": {
     "337320": {
       "available": true,
@@ -117,9 +117,9 @@
     },
     "2071280": {
       "available": true,
-      "finalFormatted": "919 руб.",
-      "initialFormatted": "2299 руб.",
-      "discountPercent": 60
+      "finalFormatted": "999 руб.",
+      "initialFormatted": "",
+      "discountPercent": 0
     },
     "2141280": {
       "available": true,
@@ -601,9 +601,9 @@
     },
     "3596700": {
       "available": true,
-      "finalFormatted": "232 руб.",
-      "initialFormatted": "465 руб.",
-      "discountPercent": 50
+      "finalFormatted": "465 руб.",
+      "initialFormatted": "",
+      "discountPercent": 0
     },
     "3617620": {
       "available": true,
